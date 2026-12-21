@@ -1,0 +1,7 @@
+Django>=5.2
+djangorestframework>=3.16
+celery>=5.4
+redis>=5.0
+requests>=2.32
+psycopg[binary]>=3.2
+Pillow>=11.0

@@ -1,12 +1,50 @@
 # The System Lab
 
-An interactive playground for exploring distributed systems. Watch requests travel through a load balancer, API replicas, a cache, a database and a queue. Then break something, see how far the damage spreads, and replay exactly what happened.
+A developer tool with two halves that share one idea: make backend systems something you can see.
 
-![Live topology](docs/topology.png)
+- **Sandbox:** a simulated distributed system. Watch requests travel, break parts on purpose, run load tests and replay what happened.
+- **Your project:** open a real Django, DRF, Flask or FastAPI codebase. The lab maps its architecture, lists its endpoints, finds likely problems, and checks them against real requests from your local server.
 
-Everything runs in the browser. There is no backend, and no real Redis or PostgreSQL. Behind the interface is a discrete-event simulator with real queues, timeouts, retries, health checks and circuit breakers, so every number on screen comes out of the model.
+![Findings, verified by a recorded request](docs/findings.png)
 
-## What you can do
+It all runs in the browser. There is no backend, and code you open never leaves the tab.
+
+## Your project
+
+| View | What it is for |
+|---|---|
+| Project | Open a folder, a `.zip` or a public GitHub repository, and check the scope first |
+| Architecture map | Routes, views, services, models, queues and outside services, with the code behind every line |
+| Code explorer | Read the source with callers, callees, findings and measured costs beside it |
+| API map | Every endpoint, who may call it, and the code it can reach |
+| Dependencies | Module coupling, circular imports, unused and undeclared packages |
+| Findings | N+1 queries, blocking calls in async code, missing timeouts, tasks queued inside transactions and more |
+| Runtime | Real requests from your local project, matched to routes and lines |
+| Experiments | Measure an endpoint before and after a change |
+| Report | Export the analysis, save snapshots and compare them |
+
+The lab always says how it knows something. **Seen in code** is a fact about the source. **Configured** means the settings ask for it, not that it runs. **Suspected** means the code allows a problem. Only a recorded request makes a finding **verified**.
+
+![Experiment on the sample project](docs/experiment.png)
+
+The sample project in `examples/shop` has deliberate mistakes. Its recording is real: `examples/record.py` ran it on PostgreSQL and Redis. Fixing the N+1 query cut the order list from 101 queries to 2.
+
+### Connect a running Django project
+
+1. Copy `agent/system_lab_agent.py` next to `manage.py`.
+2. Add it to your local settings:
+
+   ```python
+   MIDDLEWARE.insert(0, "system_lab_agent.SystemLabMiddleware")
+   SYSTEM_LAB_ORIGINS = ["http://localhost:5173"]  # where you open the lab
+   SYSTEM_LAB_CONTROLS = True                      # optional, allows experiments
+   ```
+
+3. Start the project and connect under Runtime.
+
+The agent does nothing unless `DEBUG` is on. It answers only to this computer and to the listed origins, and it records SQL without values. Experiments send at most 200 GET requests, and any interference applies to those requests only.
+
+## Sandbox
 
 | View | What it is for |
 |---|---|
@@ -16,10 +54,12 @@ Everything runs in the browser. There is no backend, and no real Redis or Postgr
 | Traffic arena | Run identical traffic against two setups, and find the breaking point |
 | Architecture | Add and remove parts, test a design, then apply it to the running system |
 | Incident replay | Rewind a recording and step through its events |
-| Reports | Compare two runs, with observations kept apart from hypotheses, and export Markdown |
+| Reports | Compare two runs, with observations kept apart from hypotheses |
 | Challenges | Five systems in trouble for you to fix |
 
-![Incident replay](docs/replay.png)
+![Live topology](docs/topology.png)
+
+No real Redis or PostgreSQL is involved here. Behind the interface is a discrete-event simulator with real queues, timeouts, retries, health checks and circuit breakers.
 
 ## Run it
 
@@ -28,7 +68,8 @@ Needs Node.js 22 or newer.
 ```bash
 npm install
 npm run dev      # development server
-npm test         # engine tests
+npm test         # simulator and analyzer tests
+python -m unittest discover tests   # agent tests, need Django
 npm run build    # type check and production build in dist/
 ```
 
@@ -43,10 +84,21 @@ src/engine/   the simulator. Plain TypeScript, no DOM, no React
   run.ts        finished runs, load sweeps and replay lookup
   report.ts     comparison, observations, hypotheses and export
   challenges.ts the five scenarios
-src/lab.ts    the live system shared by all views
+src/analyze/  the project analyzer. Also free of React
+  files.ts      import, exclusions and hiding of secrets
+  python.ts     Python source to a small model, using the Lezer parser
+  resolve.ts    follows names through imports, classes and re-exports
+  project.ts    modules, infrastructure and the relations between them
+  routes.ts     Django, DRF, Flask and FastAPI endpoints
+  findings.ts   the rules
+  runtime.ts    agent client, trace grouping and verification
+agent/        the Django middleware that records requests
+examples/     the sample shop and the script that recorded it
+src/lab.ts    the live simulated system
+src/projectStore.ts  the opened project
 src/ui/       topology, charts, waterfall and form controls
-src/views/    the eight screens
-tests/        engine tests, including a proof that every challenge can be solved
+src/views/    the screens
+tests/        simulator, analyzer and agent tests
 ```
 
 Design decisions worth knowing:
@@ -57,9 +109,11 @@ Design decisions worth knowing:
 - **Abandoned queries keep running.** When a call times out, the database still finishes the work. That is what turns eager retries into a retry storm.
 - **Redis restarts empty,** so a cache outage hurts for longer than the outage itself.
 
-## Limits of the model
+## Limits
 
-Service times are plausible round numbers, not measurements. They are listed in `src/engine/config.ts` and in the app under Architecture. The model leaves out network partitions between replicas, replication lag, garbage collection pauses and autoscaling. Use it to understand behaviour, not to size a production system.
+**The analyzer** reads code without running it. Imports built from strings, reflection, dependency injection containers and generated routes can be missed, and it lists what it could not resolve. Its rules can be wrong in both directions. The runtime agent supports Django only.
+
+**The simulator's** service times are plausible round numbers, not measurements. They are listed in `src/engine/config.ts` and in the app under Architecture. The model leaves out network partitions between replicas, replication lag, garbage collection pauses and autoscaling. Use it to understand behaviour, not to size a production system.
 
 ## Deploy
 

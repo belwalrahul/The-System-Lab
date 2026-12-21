@@ -10,6 +10,7 @@ import { Chart } from '../ui/Chart'
 import { clock, ms, num, pct } from '../ui/format'
 import { Icon } from '../ui/icons'
 import { ConfigForm, Events, Head, NodeDetails, Panel, Seg, Vitals } from '../ui/parts'
+import { saveFile } from '../ui/save'
 import { Topology } from '../ui/Topology'
 import { liveTraffic, order } from './observe'
 
@@ -114,23 +115,6 @@ function faultBands(events: { t: number; type: string; level: string; text: stri
   }))
 }
 
-type Downloads = { save(f: { filename: string; data: Blob }): Promise<unknown> }
-/** claude.ai pages need its download capability. Everywhere else a normal link works. */
-async function save(filename: string, text: string) {
-  const data = new Blob([text], { type: 'text/markdown' })
-  const host = (window as { claude?: { use?(n: string): Promise<Downloads | null> } }).claude
-  if (host?.use) {
-    const d = await host.use('downloads')
-    if (!d) throw new Error('unavailable')
-    return void (await d.save({ filename, data }))
-  }
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(data)
-  a.download = filename
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-}
-
 export function Reports() {
   const l = useLab()
   const [a, setA] = useState<string>()
@@ -149,7 +133,7 @@ export function Reports() {
     <>
       <Head title="Reports" side={<div className="btns">
         <button type="button" className="ghost" onClick={() => navigator.clipboard.writeText(toMarkdown(A, B)).then(() => tell('Copied'), () => tell('Copying was blocked'))}>Copy as Markdown</button>
-        <button type="button" className="primary" onClick={() => save('system-lab-report.md', toMarkdown(A, B)).then(() => tell('Report saved'), () => tell('Download was not allowed. Copy it instead.'))}>Download report</button>
+        <button type="button" className="primary" onClick={() => saveFile('system-lab-report.md', toMarkdown(A, B)).then(() => tell('Report saved'), () => tell('Download was not allowed. Copy it instead.'))}>Download report</button>
         <span className="note" role="status">{note}</span></div>}>
         What changed, what was observed, and what still needs proving.
       </Head>

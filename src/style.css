@@ -1,0 +1,150 @@
+/* Colour carries state: cyan is traffic, green healthy, amber degraded, red failed. Nothing else uses them. */
+:root {
+  color-scheme: dark;
+  --bg: #070d1c; --panel: #0e182c; --panel2: #15223b; --line: #22324f; --line2: #34486c;
+  --ink: #e8eefb; --soft: #a3b3cd; --base: #a9b6d0;
+  --cyan: #35d6f0; --green: #3fdd9b; --amber: #f7b83f; --red: #ff6272;
+  --disp: 'Red Hat Display', system-ui, sans-serif; --mono: 'Red Hat Mono', ui-monospace, monospace;
+}
+* { box-sizing: border-box; min-width: 0 }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 'Red Hat Text', system-ui, sans-serif; overflow-x: clip }
+h1, h2, h3, p, ul, ol, dl, dd, figure, fieldset { margin: 0; padding: 0; border: 0 }
+ul, ol { list-style: none }
+h1 { font: 800 30px/1.1 var(--disp); letter-spacing: -.01em }
+h2 { font: 700 17px/1.3 var(--disp) }
+h3 { font: 700 15px/1.3 var(--disp) }
+a { color: var(--cyan) }
+.good { color: var(--green) } .warn { color: var(--amber) } .bad { color: var(--red) }
+.quiet, .cap { color: var(--soft) } .cap { font-size: 13.5px } .cap.warn { color: var(--amber) }
+.lead { max-width: 75ch }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px }
+
+.app { display: grid; grid-template-columns: 218px minmax(0, 1fr); min-height: 100dvh }
+.rail { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 14px; padding: 18px 12px; border-right: 1px solid var(--line); background: #0a1224; overflow-y: auto }
+.brand { display: flex; align-items: center; gap: 9px; padding: 0 6px; font: 800 18px/1 var(--disp); color: var(--ink); text-decoration: none; white-space: nowrap }
+.rail nav a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 8px; color: var(--soft); text-decoration: none; font-weight: 500; white-space: nowrap }
+.rail nav a:hover { color: var(--ink); background: var(--panel) }
+.rail nav a[aria-current] { color: var(--ink); background: var(--panel2) }
+.rail nav a[aria-current] svg { color: var(--cyan) }
+.grp { display: block; margin: 12px 10px 4px; font-size: 13px; color: #8092b0 }
+.sim { margin-top: auto; display: grid; gap: 8px }
+.sim p { font-size: 13px; color: var(--soft); padding: 0 4px }
+main { padding: 26px clamp(16px, 2.4vw, 36px) 56px; display: grid; gap: 16px; align-content: start; max-width: 1480px; width: 100% }
+
+.head { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: end }
+.head p { color: var(--soft); max-width: 68ch; margin-top: 6px }
+.verdict { font-weight: 600 }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 12px; align-content: start }
+.ph { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px }
+.stage { align-content: center; background: radial-gradient(circle at 1px 1px, #1a2843 1px, transparent 0) 0 0/24px 24px, #091122 }
+.cols { display: grid; gap: 16px; align-items: stretch }
+.cols.wide { grid-template-columns: minmax(0, 1fr) 312px }
+.cols.top { align-items: start }
+.cols.even { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.cols.side { grid-template-columns: 340px minmax(0, 1fr); align-items: start }
+.cols.list { grid-template-columns: 340px minmax(0, 1fr); align-items: start }
+.stackv { display: grid; gap: 14px; align-content: start } .stackv.tight { gap: 8px }
+
+button, select, input { font: inherit; color: inherit }
+button { cursor: pointer; border: 1px solid transparent; background: none; border-radius: 8px }
+button:disabled { opacity: .45; cursor: default }
+.primary, .ghost { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 14px; font-weight: 600 }
+.primary { background: var(--cyan); color: #04121c } .primary:hover:enabled { background: #7be6f7 }
+.ghost { border-color: var(--line2) } .ghost:hover:enabled { background: var(--panel2) }
+.ghost.sm { min-height: 34px; font-size: 14px } .ghost.danger { color: var(--red); border-color: #6b3140 }
+.link { color: var(--cyan); padding: 4px 0; text-decoration: underline; text-underline-offset: 3px }
+.round { width: 44px; height: 44px; padding: 0; border-radius: 50% }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center } .note { color: var(--soft) }
+select, input[type=text], input[type=number] { background: #0a1326; border: 1px solid var(--line2); border-radius: 8px; min-height: 38px; padding: 0 10px; max-width: 100% }
+input[type=text]::placeholder { color: #7f90ad }
+.inline { display: flex; align-items: center; gap: 10px; color: var(--soft) } .inline select { color: var(--ink); flex: 1 }
+.fieldv { display: grid; gap: 5px; color: var(--soft) } .fieldv > * { color: var(--ink); width: 100% }
+.seg { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; background: #0a1326; border: 1px solid var(--line); border-radius: 9px; width: fit-content; max-width: 100% }
+.seg button { min-height: 32px; padding: 0 10px; border-radius: 6px; font-size: 14px; color: var(--soft) }
+.seg button:hover { color: var(--ink) } .seg button[aria-pressed=true] { background: var(--panel2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line2) }
+
+.slider { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px } .slider label { color: var(--soft) } .slider output { font: 500 14px var(--mono) }
+input[type=range] { grid-column: 1/-1; appearance: none; width: 100%; height: 28px; margin: 0; background: none; cursor: pointer }
+input[type=range]::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--cyan) var(--f), var(--line2) var(--f)) }
+input[type=range]::-moz-range-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--cyan) var(--f), var(--line2) var(--f)) }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -6.5px; border-radius: 50%; background: var(--ink); border: 3px solid var(--cyan) }
+input[type=range]::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: var(--ink); border: 3px solid var(--cyan) }
+.scrub { padding-left: 45px; padding-right: 1px }
+
+.topo { width: 100% } .topo svg { display: block; width: 100%; height: auto; max-height: 64vh }
+.wire { fill: none; stroke: #2b3d60; stroke-width: 1.5 } .flow { fill: none; stroke: var(--cyan); stroke-linecap: round }
+.dead .wire, .open .wire, .broken .wire { stroke: var(--red); stroke-dasharray: 5 6 } .half .wire { stroke: var(--amber); stroke-dasharray: 5 6 }
+.on .wire { stroke: var(--cyan); stroke-width: 3.5 } .broken .wire { stroke-width: 3.5 } .edges .dim .wire { opacity: .35 }
+.gate circle { fill: #2a0f1a; stroke: var(--red); stroke-width: 1.5 } .gate path { stroke: var(--red); stroke-width: 2; stroke-linecap: round }
+.half .gate circle { fill: #2a200c; stroke: var(--amber) } .half .gate path { stroke: var(--amber) }
+.dot { fill: var(--cyan) } .dot circle:first-child { opacity: .22 } .dot.bad { fill: var(--red) } .dot.job { fill: #cfe0ff }
+.node { --c: var(--green); outline: none } .node.degraded { --c: var(--amber) } .node.down { --c: var(--red) } .node.recovering { --c: #7fb4ff }
+.node.can { cursor: pointer } .node .body { fill: #101d35; stroke: var(--c); stroke-width: 1.4 } .node.down .body { fill: #260f1b } .node.degraded .body { fill: #241d10 }
+.node.can:hover .body { fill: #182947 } .node .halo { fill: none; stroke: transparent; stroke-width: 2 } .node.sel .halo, .node:focus-visible .halo { stroke: var(--ink) }
+.node.dim { opacity: .35 } .ico path { fill: none; stroke: var(--c); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+.nm { font: 600 14px 'Red Hat Text', sans-serif; fill: var(--ink) } .st { font: 500 12.5px var(--mono); fill: var(--soft); white-space: pre }
+.node.down .st, .node.recovering .st { fill: var(--c) } .track { fill: #22324f } .load { fill: var(--c); transition: width .25s linear }
+.wait rect { fill: var(--amber) } .wait text { font: 600 12.5px 'Red Hat Text', sans-serif; fill: #201500 }
+
+.vitals { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden }
+.vitals > div { padding: 12px 14px 0; border-left: 1px solid var(--line); color: var(--cyan) } .vitals > div:first-child { border: 0 }
+.vitals dt { color: var(--soft); font-size: 14px } .vitals dd { font: 700 23px/1.25 var(--disp); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap }
+.vitals .warn, .vitals .warn dd { color: var(--amber) } .vitals .bad, .vitals .bad dd { color: var(--red) }
+.spark { display: block; width: 100%; height: 30px } .spark path { fill: none; stroke: currentColor; stroke-width: 1.5; opacity: .85 }
+
+.nd { display: flex; justify-content: space-between; align-items: center; gap: 8px } .nd h3 { font-size: 19px }
+.badge { font-size: 13px; font-weight: 600; padding: 2px 9px; border-radius: 99px; border: 1px solid; color: var(--green) }
+.badge.degraded { color: var(--amber) } .badge.down { color: var(--red) } .badge.recovering { color: #7fb4ff }
+.rows > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line) } .rows dt { color: var(--soft) } .rows dd { font: 500 14px/1.6 var(--mono); text-align: right }
+.rows.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); column-gap: 32px }
+.events li > * { display: grid; grid-template-columns: 42px 9px 1fr; gap: 10px; align-items: baseline; width: 100%; text-align: left; padding: 6px 4px }
+.events button:hover { background: var(--panel2) } .events time { font: 500 13px var(--mono); color: var(--soft) } .events i { width: 9px; height: 9px; border-radius: 50%; background: #7fb4ff }
+.events i.good { background: var(--green) } .events i.warn { background: var(--amber); border-radius: 2px } .events i.bad { background: var(--red); border-radius: 2px; transform: rotate(45deg) } .events .later { opacity: .4 }
+.tall { max-height: 330px; overflow-y: auto }
+.reqs { max-height: 560px; overflow-y: auto; display: grid; gap: 1px } .reqs button { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; width: 100%; text-align: left; padding: 8px; font: 500 13.5px var(--mono) }
+.reqs b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .reqs button:hover { background: var(--panel2) } .reqs button[aria-pressed=true] { background: var(--panel2); border-color: var(--line2) } .reqs span { color: var(--soft) } .reqs .bad { color: var(--red) }
+
+.config { display: grid; gap: 14px } legend { font: 700 14px var(--disp); padding: 0 0 4px }
+.field { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 42px; border-top: 1px solid var(--line); padding: 4px 0 } .field label { color: var(--soft); line-height: 1.25 } .field.off { opacity: .45 } .field.changed label { color: var(--ink); font-weight: 600 } .field.changed label::after { content: ' (changed)'; font-weight: 400; color: var(--cyan); font-size: 13px }
+.step { display: flex; flex: none; border: 1px solid var(--line2); border-radius: 8px; background: #0a1326 } .step button { width: 30px; display: grid; place-items: center; color: var(--soft) } .step input { width: 52px; border: 0; min-height: 32px; padding: 0; text-align: center; background: none; font: 500 14px var(--mono); appearance: textfield } .step input::-webkit-inner-spin-button { display: none }
+.switch { appearance: none; flex: none; width: 42px; height: 24px; margin: 0; border-radius: 99px; background: var(--line2); position: relative; cursor: pointer; transition: background .15s } .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); transition: left .15s } .switch:checked { background: #1590a6 } .switch:checked::after { left: 21px }
+.break { text-align: left; padding: 10px 12px; border-color: #6b3140; background: #1c1325 } .break:hover { background: #321726; border-color: var(--red) } .break b { display: block; color: #ff9aa5 } .break span { font-size: 13.5px; color: var(--soft) }
+.active { display: grid; gap: 6px; padding: 12px 16px; border-radius: 12px; background: #34131f } .active > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px } .active svg { color: var(--red) } .active button { margin-left: auto; min-height: 32px; padding: 0 12px; border-color: #96404f } .active p { color: #f3cdd2 }
+.gates li { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--line) } .gates b { font: 500 14px var(--mono) }
+.more summary { cursor: pointer; padding: 8px 0; font-weight: 600 }
+.runs { max-height: 330px; overflow-y: auto } .runs li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line) } .runs span { display: block; font-size: 13.5px; color: var(--soft) } .runs button { min-height: 32px; padding: 0 9px; font-size: 13.5px; border-color: var(--line2); color: var(--soft) } .runs button[aria-pressed=true] { background: var(--panel2); color: var(--ink); border-color: var(--cyan) } .runs .x { border: 0; display: grid; place-items: center }
+
+.chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; font-weight: 600; margin-bottom: 4px } .keys { display: flex; flex-wrap: wrap; gap: 2px 14px; font-weight: 400; font-size: 13.5px; color: var(--soft) } .keys span { display: inline-flex; align-items: center; gap: 6px }
+.plot { position: relative; touch-action: pan-y } .plot svg { display: block; overflow: visible } .grid { stroke: var(--line); fill: none } .ax { font: 13px 'Red Hat Text', sans-serif; fill: var(--soft) } .band { fill: #ff62721c } .ax.bandl { fill: #ff9aa5 } .cur { stroke: var(--ink); stroke-width: 2 } .hov { stroke: var(--soft); stroke-dasharray: 2 3 } .pt { stroke: var(--panel); stroke-width: 2 }
+.mk { stroke: #7fb4ff; stroke-width: 2 } .mk.bad { stroke: var(--red) } .mk.warn { stroke: var(--amber) } .mk.good { stroke: var(--green) }
+.tip { position: absolute; top: 6px; background: #1b2a48; border: 1px solid var(--line2); border-radius: 8px; padding: 7px 10px; font-size: 13.5px; display: grid; pointer-events: none; z-index: 2; max-width: 260px }
+
+.wf { font-size: 14px } .wfx, .wfr { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 12px } .ruler { position: relative; height: 22px } .ruler b { position: absolute; font: 13px var(--mono); white-space: nowrap; color: var(--soft); transform: translateX(-50%) } .ruler b:first-child { transform: none } .ruler b:last-child { transform: translateX(-100%) }
+.wfr { border-top: 1px solid var(--line); align-items: center; padding: 5px 0 } .wfn b { display: block; line-height: 1.2 } .wfn { color: var(--soft); line-height: 1.3 } .wfn b { color: var(--ink); font-weight: 600 } .wfb { position: relative; height: 24px } .wfb i { position: absolute; top: 5px; height: 14px; border-radius: 3px; background: var(--cyan) } .wfb i.miss { background: var(--amber) } .wfb i.hit { background: var(--green) } .wfb i.bad { background: var(--red) } .wfb em { position: absolute; top: 2px; font: 13px/20px 'Red Hat Text', sans-serif; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62% }
+.vs { margin-top: 10px }
+.deck { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px } .deck output { font: 700 24px var(--disp); font-variant-numeric: tabular-nums; min-width: 116px } .deck output span { font: 400 14px 'Red Hat Text', sans-serif; color: var(--soft) }
+.presets { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px } .presets button { text-align: left; padding: 12px; background: var(--panel); border-color: var(--line); display: grid; align-content: start; gap: 3px } .presets span { color: var(--soft); font-size: 13.5px; line-height: 1.4 } .presets button:hover { background: var(--panel2) } .presets button[aria-pressed=true] { border-color: var(--cyan); background: var(--panel2) }
+.palette { display: flex; flex-wrap: wrap; gap: 8px; align-items: center } .palette span { color: var(--soft) } .palette button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 11px; background: var(--panel2); border-color: var(--line2) } .palette button:hover:enabled { border-color: var(--cyan) }
+.yaml { margin: 0; font: 13.5px/1.65 var(--mono); overflow: auto; color: var(--soft) } .yaml del, .yaml ins { text-decoration: none; display: block } .yaml del { color: #ff9aa5; background: #ff62721a } .yaml ins { color: var(--green); background: #3fdd9b1a }
+.scroll { overflow-x: auto } table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums } thead th { color: var(--soft); font-weight: 500; font-size: 13.5px; vertical-align: bottom; line-height: 1.3 } th { text-align: left; font-weight: 500 } td, thead th:not(:first-child) { text-align: right; padding-left: 12px } td, th { padding-block: 8px; border-top: 1px solid var(--line) } thead th { border: 0 } td { font: 500 14px var(--mono); white-space: nowrap }
+.pickers { display: flex; flex-wrap: wrap; gap: 12px } .pickers label { display: flex; align-items: center; gap: 10px; color: var(--soft) } .pickers select { color: var(--ink) }
+.finding { font: 800 clamp(21px, 2.3vw, 29px)/1.2 var(--disp); max-width: 34ch; text-wrap: balance } .hero { gap: 18px }
+.diff li { display: flex; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line) } .diff span { flex: 1 } .diff del { color: var(--soft) } .diff ins { text-decoration: none; font-weight: 600 } .diff del, .diff ins { font-family: var(--mono); font-size: 14px }
+.recov { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; font-size: 13.5px; color: var(--soft) } .recov li { border-top: 3px solid var(--line2); padding-top: 8px; line-height: 1.3 } .recov b { display: block; font: 700 20px var(--disp); color: var(--ink) } .recov .good { border-color: var(--green) } .recov .bad { border-color: var(--red) } .recov li { color: var(--soft) }
+.obs li, .hyp li { padding: 7px 0; border-top: 1px solid var(--line) } .hyp span { display: block; color: var(--soft); margin-top: 3px }
+.chals { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 16px } .chals li { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 10px } .chals h2 { font-size: 21px; line-height: 1.2 } .chals .lvl { color: var(--soft); font-size: 14px } .chals p { color: var(--soft) } .chals .goal { color: var(--ink); margin-bottom: auto; padding-bottom: 6px } .chals .primary { align-self: start } .chals .done { border-color: #23694f } .chals .done .lvl { color: var(--green) }
+.mission { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; background: var(--panel2); border-radius: 12px; padding: 14px 18px; font-size: 16px } .mission p { flex: 1 1 320px } .mission.done { background: #0f3a2d } .prog { flex: 0 1 260px; position: relative; height: 30px; border-radius: 8px; background: #0a1326; overflow: hidden } .prog i { position: absolute; inset: 0 auto 0 0; background: #1c7d5b; transition: width .3s } .prog span { position: relative; display: block; text-align: center; font: 500 14px/30px 'Red Hat Text', sans-serif }
+.hints { display: grid; gap: 6px; list-style: decimal; padding-left: 20px }
+
+@media (max-width: 1180px) { .cols.wide, .cols.side, .cols.list { grid-template-columns: minmax(0, 1fr) } .presets { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)) } .cols.list .reqs { max-height: 220px } }
+@media (max-width: 900px) {
+  .app { display: block } .rail { position: sticky; z-index: 5; height: auto; padding: 10px 0 0; gap: 6px; border: 0; border-bottom: 1px solid var(--line); overflow: visible }
+  .brand { padding: 0 16px } .rail nav { display: flex; overflow-x: auto; padding: 0 10px 8px; gap: 2px; scrollbar-width: none; position: relative } .rail nav > div { flex: none } .grp { display: none } .rail nav a { min-height: 44px }
+  .sim { position: absolute; top: 5px; right: 12px; margin: 0; display: flex } .sim p { display: none } .sim .ghost { min-height: 34px; font-size: 0; gap: 0; padding: 0 9px } .sim .seg { display: none }
+  main { padding-top: 18px } select, input[type=text], input[type=number] { font-size: 16px } .seg button, .step button { min-height: 40px }
+}
+@media (max-width: 760px) { .cols.top { align-items: start }
+.cols.even { grid-template-columns: minmax(0, 1fr) } .vitals { grid-template-columns: repeat(2, minmax(0, 1fr)) } .vitals > div { border-top: 1px solid var(--line) } .vitals > div:nth-child(odd) { border-left: 0 } .vitals > div:last-child { grid-column: 1/-1 } .topo svg { max-height: none } }
+@media (max-width: 560px) { h1 { font-size: 26px } .wfx { display: none } .wfr { grid-template-columns: minmax(0, 1fr); gap: 2px } .wfn b { display: inline; margin-right: 6px } .recov { grid-template-columns: repeat(2, minmax(0, 1fr)) } .runs li { grid-template-columns: auto auto auto; justify-content: start } .runs li > div { grid-column: 1/-1 } td, thead th:not(:first-child) { padding-left: 8px } table { font-size: 13.5px } td { font-size: 13px } .panel { padding: 13px } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }

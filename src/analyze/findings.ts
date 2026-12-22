@@ -164,7 +164,7 @@ export function findProblems(p: Project) {
       const views = p.routes.filter((r) => r.loc.file === f.path && r.loc.line === fn.line).map((r) => r.runtime)
       add({
         id: id('n+1', f.path, fn.qual), rule: 'N+1 query', title: `Possible N+1 ${all.length > 1 ? 'queries' : 'query'} in ${fn.qual}()`,
-        why: `${all.map((x) => `Reading ${x.at.text}`).join(', ')} inside a loop over ${all[0].model} rows sends ${all.length > 1 ? 'extra queries' : 'an extra query'} for every row, because the query does not load ${all.length > 1 ? 'them' : 'it'} up front.`,
+        why: `Reading ${all.map((x) => x.at.text).join(', ').replace(/, ([^,]*)$/, ' and $1')} inside a loop over ${all[0].model} rows sends ${all.length > 1 ? 'extra queries' : 'an extra query'} for every row, because the query does not load ${all.length > 1 ? 'them' : 'it'} up front.`,
         severity: 'medium', confidence: 'high', evidence: 'potential',
         locs: [{ file: f.path, line: all[0].loop, note: 'the loop' }, ...all.map((x) => ({ file: f.path, line: x.at.line, note: `reads ${x.at.text}` }))],
         next: `Add ${[one.length && `select_related(${one.join(', ')})`, many.length && `prefetch_related(${many.join(', ')})`].filter(Boolean).join(' and ')} to the query, then compare the number of queries before and after.`,

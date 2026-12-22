@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fns } from '../../analyze/project'
-import { observed } from '../../analyze/runtime'
+import { infraOf, observed, routeOf, type RtTrace } from '../../analyze/runtime'
 import type { CompKind, Component, Edge, EdgeKind, Project } from '../../analyze/types'
 import { go } from '../../nav'
 import { store, useProject } from '../../projectStore'
@@ -61,6 +61,25 @@ function build(p: Project, open: Set<string>, kinds: Set<EdgeKind>, quiet: boole
 
 const W = 168
 const H = 52
+type Pt = { x: number; y: number }
+/** The curve between two placed nodes. Lines and moving dots share it, so dots ride the lines. */
+function curve(a: Pt, b: Pt): [Pt, Pt, Pt, Pt] {
+  const fwd = b.x > a.x + 1
+  const back = b.x < a.x - 1
+  const [x1, x2] = fwd ? [a.x + W, b.x] : back ? [a.x, b.x + W] : [a.x + W, b.x + W]
+  const [y1, y2] = [a.y + H / 2, b.y + H / 2]
+  const c = fwd || back ? Math.max(30, Math.abs(x2 - x1) / 2) : 46
+  return [{ x: x1, y: y1 }, { x: x1 + (back ? -c : c), y: y1 }, { x: x2 + (fwd ? -c : c), y: y2 }, { x: x2, y: y2 }]
+}
+const along = ([a, b, c, d]: Pt[], t: number): Pt => {
+  const u = 1 - t
+  const k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]
+  return { x: k[0] * a.x + k[1] * b.x + k[2] * c.x + k[3] * d.x, y: k[0] * a.y + k[1] * b.y + k[2] * c.y + k[3] * d.y }
+}
+/** One moving dot: a recorded query, cache call or HTTP call, going out or coming back. */
+interface Flight { from: string; to: string; at: number; back: boolean; bad: boolean }
+const LEG = 520
+const POOL = 360
 function place(nodes: Node[], lines: Line[]) {
   // A crowded layer is split into several columns so the map stays readable.
   const cols: Node[][] = []
@@ -113,6 +132,76 @@ function Canvas({ p }: { p: Project }) {
   const choose = (c: Component) => { if (c.file && !open.has(c.app)) setOpen(new Set([...open, c.app])); if (quiet && ['config', 'util', 'entry'].includes(c.kind)) setQuiet(false); setLine(null); setQ(''); s.set({ comp: c.id }) }
   useEffect(() => { const a = sel && l.at.get(sel); if (a && box.current) box.current.scrollTo({ left: a.x * scale - 160, top: a.y * scale - 160 }) }, [sel, l])
   const toggle = <T,>(set: Set<T>, v: T) => { const n = new Set(set); if (n.has(v)) n.delete(v); else n.add(v); return n }
+  // Moving dots replay the runtime data. Nothing moves without it, so the map never suggests traffic it has not seen.
+  const dots = useRef<SVGGElement>(null)
+  const flights = useRef<Flight[]>([])
+  const pairs = useMemo(() => new Set(g.lines.flatMap((x) => [`${x.from}>${x.to}`, `${x.to}>${x.from}`])), [g])
+  const where = useRef({ l, home: g.home, pairs })
+  where.current = { l, home: g.home, pairs }
+  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  const [flying, setFlying] = useState(0)
+  const launch = (t: RtTrace, base: number) => {
+    const { home, pairs: drawn } = where.current
+    const view = routeOf(p, t)?.loc.file ?? t.spans.find((x) => x.caller)?.caller?.file
+    const origin = view ? home.get(view) : undefined
+    // A burst of identical queries is spread over the request's own timeline, stretched so it can be followed.
+    const spread = Math.min(3200, Math.max(400, t.spans.length * 24))
+    let n = 0
+    for (const x of t.spans) {
+      const infra = infraOf(p, x)
+      const from = (x.caller && home.get(x.caller.file)) || origin
+      const to = infra && home.get(infra.id)
+      if (!from || !to || from === to || !drawn.has(`${from}>${to}`)) continue
+      const at = base + (t.ms ? x.start / t.ms : 0) * spread
+      flights.current.push({ from, to, at, back: false, bad: !!x.error }, { from: to, to: from, at: at + LEG, back: true, bad: !!x.error })
+      n++
+    }
+    return n
+  }
+  const replay = () => {
+    const list = (s.runtime?.traces ?? []).slice(-30)
+    let base = performance.now()
+    for (const t of list) { launch(t, base); base += Math.min(3200, Math.max(400, t.spans.length * 24)) + 500 }
+    setFlying(Date.now())
+  }
+  // Live: requests arriving from the agent fly as soon as they are polled.
+  const known = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const ts = s.runtime?.traces ?? []
+    if (!known.current) { known.current = new Set(ts.map((t) => t.id)); return }
+    const fresh = ts.filter((t) => !known.current!.has(t.id))
+    fresh.forEach((t, i) => { known.current!.add(t.id); if (s.mode === 'live' && !still) launch(t, performance.now() + i * 250) })
+  }, [s.runtime])
+  useEffect(() => {
+    const el = dots.current
+    if (!el || still) return
+    const pool = [...el.children] as SVGGElement[]
+    let raf = 0
+    const tick = (now: number) => {
+      const { l: lay } = where.current
+      flights.current = flights.current.filter((f) => now < f.at + LEG)
+      let i = 0
+      for (const f of flights.current) {
+        if (i >= POOL) break
+        if (now < f.at) continue
+        const a = lay.at.get(f.from)
+        const b = lay.at.get(f.to)
+        if (!a || !b) continue
+        const k = (now - f.at) / LEG
+        const e = k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2
+        // Going out, a dot follows the drawn curve. Coming back, it follows the same curve the other way.
+        const pt = f.back ? along(curve(b, a), 1 - e) : along(curve(a, b), e)
+        const d = pool[i++]
+        d.style.display = ''
+        d.setAttribute('transform', `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`)
+        d.setAttribute('class', `dot${f.bad ? ' bad' : f.back ? ' back' : ''}`)
+      }
+      for (; i < POOL; i++) if (pool[i].style.display !== 'none') pool[i].style.display = 'none'
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [still])
   const bad = (n: Node) => p.findings.filter((f) => f.locs.some((x) => n.members.includes(x.file))).length
   return (
     <>
@@ -125,19 +214,15 @@ function Canvas({ p }: { p: Project }) {
             {(['route', 'call', 'data', 'queue', 'http', 'import'] as EdgeKind[]).map((k) => <button key={k} type="button" className={`k-${k}`} aria-pressed={kinds.has(k)} onClick={() => setKinds(toggle(kinds, k))}><i />{REL[k]}</button>)}
             <button type="button" aria-pressed={!quiet} onClick={() => setQuiet(!quiet)}>Settings and utilities</button>
             <button type="button" onClick={() => setOpen(new Set(open.size ? [] : apps))}>{open.size ? 'Collapse all' : 'Expand all'}</button>
+            {s.runtime && !still && <button type="button" className="play" onClick={replay}>{flying && flights.current.length ? 'Play again' : 'Play recorded traffic'}</button>}
             <span className="zoom"><button type="button" aria-label="Zoom out" onClick={() => setZoom(zoom - 1)}>−</button><button type="button" aria-label="Zoom in" onClick={() => setZoom(zoom + 1)}>+</button></span>
           </div>
           <div className="canvas" ref={box} tabIndex={0} role="region" aria-label="Architecture map, scrollable">
             <svg className={g.lines.length > 50 ? 'busy' : ''} width={l.w * scale} height={l.h * scale} viewBox={`0 0 ${l.w} ${l.h}`} onClick={() => { setLine(null); s.set({ comp: null }) }}>
               {g.lines.map((x) => {
-                const a = l.at.get(x.from)!
-                const b = l.at.get(x.to)!
-                const fwd = b.x > a.x + 1
-                const back = b.x < a.x - 1
-                const [x1, x2] = fwd ? [a.x + W, b.x] : back ? [a.x, b.x + W] : [a.x + W, b.x + W]
-                const [y1, y2] = [a.y + H / 2, b.y + H / 2]
-                const c = fwd || back ? Math.max(30, Math.abs(x2 - x1) / 2) : 46
-                const d = `M${x1} ${y1}C${x1 + (back ? -c : c)} ${y1} ${x2 + (fwd ? -c : c)} ${y2} ${x2} ${y2}`
+                const [p0, p1, p2, p3] = curve(l.at.get(x.from)!, l.at.get(x.to)!)
+                const d = `M${p0.x} ${p0.y}C${p1.x} ${p1.y} ${p2.x} ${p2.y} ${p3.x} ${p3.y}`
+                const [x2, y2] = [p3.x, p3.y]
                 const rel = x.edges.flatMap((e) => e.relations).filter((r) => kinds.has(r.kind))
                 const kind = (['queue', 'http', 'data', 'route', 'call', 'import'] as EdgeKind[]).find((k) => rel.some((r) => r.kind === k)) ?? 'data'
                 const sure = !rel.length || rel.some((r) => r.certainty === 'confirmed')
@@ -161,9 +246,10 @@ function Canvas({ p }: { p: Project }) {
                   </g>
                 )
               })}
+              <g ref={dots} className="flights" aria-hidden="true">{Array.from({ length: POOL }, (_, i) => <g key={i} style={{ display: 'none' }} className="dot"><circle r="7" /><circle r="3.4" /></g>)}</g>
             </svg>
           </div>
-          <p className="cap">Solid lines were found in the code. Dashed lines come from configuration or a guess.{seen.links.size ? ' Green lines were also seen in the runtime data.' : ''} Numbers mark findings. Select a module or a line to see the code behind it.</p>
+          <p className="cap">Solid lines were found in the code. Dashed lines come from configuration or a guess.{seen.links.size ? ' Green lines were also seen in the runtime data.' : ''} Numbers mark findings.{s.runtime ? ` Moving dots are recorded operations: each one is a real query, cache call or HTTP call, going out and coming back.${s.mode === 'live' ? ' New requests appear as they happen.' : ''}` : ''} Select a module or a line to see the code behind it.</p>
         </Panel>
         {(line || s.comp) && <Panel className="insp">{line ? <LineInfo p={p} line={line} kinds={kinds} seen={seen} /> : s.comp && p.byId.get(s.comp) ? <Details p={p} c={p.byId.get(s.comp)!} seen={seen} onClose={open.has(p.byId.get(s.comp)!.app) && !!p.byId.get(s.comp)!.file ? () => { const a = p.byId.get(s.comp!)!.app; s.set({ comp: null }); setOpen(toggle(open, a)) } : undefined} /> : null}</Panel>}
       </div>

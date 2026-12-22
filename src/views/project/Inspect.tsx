@@ -143,7 +143,7 @@ function FindingDetail({ p, f }: { p: Project; f: Finding }) {
         <h2 className="big">{f.title}</h2>
         <p className="meta"><span className={`tag ${e.cls}`}>{e.text}</span> <span>{f.severity[0].toUpperCase() + f.severity.slice(1)} priority</span> <span>{f.confidence[0].toUpperCase() + f.confidence.slice(1)} confidence</span></p>
         <p className="lead">{f.why}</p>
-        {v?.state === 'verified' && <div className="proof"><p><b>One recorded request sent {v.total} queries in {ms(v.trace.ms)}.</b> The same statement repeated:</p><ul>{v.repeats.map((r) => <li key={r.sql}><b>{r.count}×</b><code>{r.sql}</code></li>)}</ul><button type="button" className="link" onClick={() => { s.set({ trace: v.trace.id }); go('runtime') }}>Open that request</button></div>}
+        {v?.state === 'verified' && <div className="proof"><p><b>One recorded request sent {v.total} queries in {ms(v.trace.ms)}.</b> Repeated from the same line:</p><ul>{v.repeats.slice(0, 6).map((r, i) => <li key={i}><b>{r.count}×</b><span><code>{r.sql}</code>{r.file && r.line ? <> from <Src loc={{ file: r.file, line: r.line }} /></> : null}</span></li>)}</ul><button type="button" className="link" onClick={() => { s.set({ trace: v.trace.id }); go('runtime') }}>Open that request</button></div>}
         {v?.state === 'not repeated' && <p className="quiet">{v.seen} recorded requests did not show repeated queries. The data may have been too small, or something else loads it.</p>}
         {v?.state === 'untested' && <p className="quiet">Not checked at run time. {s.runtime ? 'Call this endpoint while the project is connected.' : 'Connect the running project to test it.'}</p>}
         <h3>What to do next</h3><p className="lead">{f.next}</p>

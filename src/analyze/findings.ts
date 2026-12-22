@@ -140,21 +140,42 @@ export function findProblems(p: Project) {
   const shapes = new Map<string, { f: PyFile; fn: Fn }[]>()
   for (const f of live) for (const fn of fns(f)) {
     const at = (line: number, note: string) => ({ file: f.path, line, note })
-    // N+1, part two: loops.
+    // N+1, part two: loops. A foreign key costs a query as soon as it is read, a many relation when
+    // it is fetched (row.items.all()), so the two need a different number of dots.
+    const lazy = new Map<string, { rel: Relationship; at: { text: string; line: number }; loop: number; model: string }>()
     for (const l of fn.loops) {
       const src = l.iter.k === 'name' ? fn.locals[l.iter.v] ?? l.iter : l.iter
       const q = callsIn(src).find((c) => /\.objects\b/.test(dotted(c.fn)))
       const t = q && res.name(f, dotted(q.fn))
       if (t?.k !== 'cls' || !isModel(res, t.file, t.cls)) continue
       const ready = preloaded(p, f, src, fn)
-      const hits = l.reads.flatMap((r) => { const [v, a, b] = r.text.split('.'); const rel = l.vars.includes(v) && b && relations(p, t.file, t.cls).find((x) => x.name === a); return rel && !ready.some((y) => y.split('__')[0] === rel.name || (y === '*' && !rel.many)) ? [{ rel, r }] : [] })
-      if (hits.length) add({ id: id('n+1', f.path, fn.qual), rule: 'N+1 query', title: `Possible N+1 query in ${fn.qual}()`, why: `The loop reads ${hits[0].r.text} for each ${t.cls.name}, and the query does not load “${hits[0].rel.name}” up front.`, severity: 'medium', confidence: 'high', evidence: 'potential', locs: [at(l.line, 'the loop'), at(hits[0].r.line, `reads ${hits[0].r.text}`)], next: `Add ${hits[0].rel.many ? 'prefetch_related' : 'select_related'}("${hits[0].rel.name}") to the query.` })
+      const rels = relations(p, t.file, t.cls)
+      for (const r of l.reads) {
+        const [v, a, b] = r.text.replaceAll('()', '').split('.')
+        const rel = l.vars.includes(v) ? rels.find((x) => x.name === a) : undefined
+        if (!rel || (rel.many && !b) || ready.some((y) => y.split('__')[0] === rel.name || (y === '*' && !rel.many)) || lazy.has(rel.name)) continue
+        lazy.set(rel.name, { rel, at: r, loop: l.line, model: t.cls.name })
+      }
+    }
+    if (lazy.size) {
+      const all = [...lazy.values()]
+      const one = all.filter((x) => !x.rel.many).map((x) => `"${x.rel.name}"`)
+      const many = all.filter((x) => x.rel.many).map((x) => `"${x.rel.name}"`)
+      const views = p.routes.filter((r) => r.loc.file === f.path && r.loc.line === fn.line).map((r) => r.runtime)
+      add({
+        id: id('n+1', f.path, fn.qual), rule: 'N+1 query', title: `Possible N+1 ${all.length > 1 ? 'queries' : 'query'} in ${fn.qual}()`,
+        why: `${all.map((x) => `Reading ${x.at.text}`).join(', ')} inside a loop over ${all[0].model} rows sends ${all.length > 1 ? 'extra queries' : 'an extra query'} for every row, because the query does not load ${all.length > 1 ? 'them' : 'it'} up front.`,
+        severity: 'medium', confidence: 'high', evidence: 'potential',
+        locs: [{ file: f.path, line: all[0].loop, note: 'the loop' }, ...all.map((x) => ({ file: f.path, line: x.at.line, note: `reads ${x.at.text}` }))],
+        next: `Add ${[one.length && `select_related(${one.join(', ')})`, many.length && `prefetch_related(${many.join(', ')})`].filter(Boolean).join(' and ')} to the query, then compare the number of queries before and after.`,
+        check: { kind: 'repeat-query', views, file: f.path, from: fn.line, to: fn.end },
+      })
     }
     for (const c of fn.calls) {
       const t = res.call(f, fn, c)
       const n = t?.k === 'ext' ? t.name : ''
       const orm = /\.objects\.(?:.*\.)?(a?get|a?first|a?last|a?count|a?exists|a?create|a?get_or_create|a?update_or_create|a?update|a?delete|a?bulk_create)$/.exec(c.text)
-      if (orm && c.loops.length && !/bulk_create/.test(orm[1])) add({ id: id('loopq', f.path, fn.qual, c.text), rule: 'Query in a loop', title: `Query inside a loop in ${fn.qual}()`, why: `${c.text}() runs once for every item, so its cost grows with the data.`, severity: 'medium', confidence: 'medium', evidence: 'potential', locs: [at(c.line, 'the query'), at(c.loops[0].line, 'the loop')], next: 'Fetch everything the loop needs in one query first, for example with in_bulk() or filter(pk__in=…), or write with bulk_create().' })
+      if (orm && c.loops.length && !/bulk_create/.test(orm[1])) add({ id: id('loopq', f.path, fn.qual, c.text), rule: 'Query in a loop', title: `Query inside a loop in ${fn.qual}()`, why: `${c.text}() runs once for every item, so its cost grows with the data.`, severity: 'medium', confidence: 'medium', evidence: 'potential', locs: [at(c.line, 'the query'), at(c.loops[0].line, 'the loop')], next: 'Fetch everything the loop needs in one query first, for example with in_bulk() or filter(pk__in=…), or write with bulk_create().', check: { kind: 'repeat-query', views: [], file: f.path, from: c.line, to: c.line } })
       if (fn.async && !c.awaited) {
         const blocks = /^(time\.sleep|subprocess\.(run|call|check_output|check_call)|os\.system)$|^requests(\.\w+)*\.\w+$|^urllib\.request\.urlopen$|^httpx\.(get|post|put|patch|delete|request)$/.test(n) ? n : orm && !orm[1].startsWith('a') ? c.text : ''
         if (blocks) add({ id: id('block', f.path, fn.qual, blocks), rule: 'Blocking call in async code', title: `${blocks}() blocks the event loop in ${fn.qual}()`, why: 'While this call waits, the worker cannot make progress on any other request it is handling.', severity: 'high', confidence: orm ? 'medium' : 'high', evidence: 'potential', locs: [at(c.line, 'the blocking call'), at(fn.line, 'the async function')], next: orm ? 'Use the async version of the ORM call, such as aget() or afirst().' : /sleep/.test(blocks) ? 'Use await asyncio.sleep() instead.' : 'Use an async client such as httpx.AsyncClient, or move the call to a thread with asyncio.to_thread().' })

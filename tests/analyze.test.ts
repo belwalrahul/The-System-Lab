@@ -71,6 +71,21 @@ describe('sample shop', async () => {
     expect(p.findings.filter((f) => f.rule === 'N+1 query').map((f) => f.title)).toEqual(['Possible N+1 queries in GET /api/orders/', 'Possible N+1 query in sales_report()'])
   })
 
+  it('flags a foreign key read in a loop and verifies it from the lines that ran', async () => {
+    const q = await analyze(src({
+      'core/models.py': 'from django.db import models\nclass Person(models.Model):\n    name = models.CharField(max_length=9)\nclass Expense(models.Model):\n    paid_by = models.ForeignKey(Person, on_delete=models.CASCADE)\n    amount = models.IntegerField()\n',
+      'core/views.py': 'from .models import Expense\n\ndef home(request):\n    rows = []\n    for e in Expense.objects.all():\n        rows.append(e.paid_by.name)\n    return rows\n\ndef fine(request):\n    return [e.paid_by.name for e in Expense.objects.select_related("paid_by")]\n',
+    }))
+    const f = q.findings.filter((x) => x.rule === 'N+1 query')
+    expect(f.map((x) => x.title)).toEqual(['Possible N+1 query in home()'])
+    expect(f[0].next).toContain('select_related("paid_by")')
+    const span = (line: number) => ({ kind: 'db' as const, name: 'SELECT … FROM core_person WHERE id = ?', caller: { file: 'core/views.py', line, function: 'home' }, start: 1, ms: 1, system: 'SQLite', error: null })
+    const t = { ...d.traces[0], view: 'core.views.home', status: 200, spans: [...Array.from({ length: 12 }, () => span(6)), ...Array.from({ length: 9 }, () => span(40))] }
+    const v = verdict(f[0], { ...d, traces: [t] })!
+    expect(v.state).toBe('verified')
+    expect(v.state === 'verified' && v.repeats).toEqual([{ sql: span(6).name, count: 12, line: 6, file: 'core/views.py' }])
+  })
+
   it('needs a recorded request to call a suspicion verified', () => {
     const f = p.findings.find((x) => x.title.endsWith('GET /api/orders/'))!
     expect(verdict(f, null)).toEqual({ state: 'untested' })

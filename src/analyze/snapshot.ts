@@ -53,7 +53,7 @@ export function projectReport(p: Project, d: RuntimeData | null, live: boolean, 
   L.push('', `## Findings (${p.findings.length})`, '')
   for (const f of p.findings.slice(0, 100)) {
     const v = verdict(f, d)
-    const kind = v?.state === 'verified' ? `verified at run time: ${v.total} queries in one request` : f.evidence === 'static' ? 'seen in the code' : v?.state === 'not repeated' ? `suspected, not reproduced in ${v.seen} recorded requests` : 'suspected, not verified'
+    const kind = v?.state === 'verified' ? `verified at run time: ${v.total} queries in one request, ${v.repeats.map((r) => `${r.count}× from line ${r.line ?? '?'}`).join(', ')}` : f.evidence === 'static' ? 'seen in the code' : v?.state === 'not repeated' ? `suspected, not reproduced in ${v.seen} recorded requests` : 'suspected, not verified'
     L.push(`### ${f.title}`, '', `Priority ${f.severity}, confidence ${f.confidence}, ${kind}${marks[f.id] ? `, marked “${marks[f.id]}”` : ''}.`, '', f.why, '', ...f.locs.map((l) => `- \`${l.file}:${l.line}\` ${l.note}`), '', `Next step: ${f.next}`, '')
   }
   L.push('## Dependencies', '', '| Package | Version | Status |', '|---|---|---|', ...p.deps.map((x) => `| ${x.name} | ${cell(x.spec) || 'any'} | ${x.status === 'not seen' ? 'not seen in use (uncertain)' : x.status} |`))

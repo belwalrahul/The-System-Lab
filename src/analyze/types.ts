@@ -52,7 +52,7 @@ export interface Finding {
   locs: (Loc & { note: string })[]
   next: string
   /** The code can show this, but only a running project can show that it matters. */
-  check?: { kind: 'repeat-query'; views: string[] }
+  check?: { kind: 'repeat-query'; views: string[]; file?: string; from?: number; to?: number }
 }
 
 export interface Dependency {

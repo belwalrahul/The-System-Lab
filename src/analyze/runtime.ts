@@ -96,18 +96,30 @@ export function groups(t: RtTrace): Group[] {
 export type Verdict =
   | { state: 'untested' }
   | { state: 'not repeated'; seen: number }
-  | { state: 'verified'; trace: RtTrace; repeats: { sql: string; count: number }[]; total: number }
+  | { state: 'verified'; trace: RtTrace; repeats: { sql: string; count: number; line?: number; file?: string }[]; total: number }
 /** Only a recorded request can turn a suspicion into a fact. */
 export function verdict(f: Finding, d: RuntimeData | null): Verdict | null {
   if (!f.check) return null
-  const seen = d?.traces.filter((t) => f.check!.views.includes(t.view) && t.status < 400) ?? []
+  const c = f.check
+  // A finding in a loop is checked by the lines of its function: only queries sent from there count.
+  const inside = (s: RtSpan) => !c.file || (s.caller?.file === c.file && s.caller.line >= (c.from ?? 0) && s.caller.line <= (c.to ?? Infinity))
+  const seen = d?.traces.filter((t) => t.status < 400 && (c.views.includes(t.view) || (!!c.file && t.spans.some((s) => s.kind === 'db' && inside(s))))) ?? []
   if (!seen.length) return { state: 'untested' }
   let best: Extract<Verdict, { state: 'verified' }> | undefined
   for (const t of seen) {
-    const rep = groups(t).filter((g) => g.span.kind === 'db' && g.count >= 5)
-    if (rep.length && (!best || t.spans.length > best.trace.spans.length)) best = { state: 'verified', trace: t, repeats: rep.map((g) => ({ sql: g.span.name, count: g.count })), total: t.spans.filter((x) => x.kind === 'db').length }
+    const rep = groups(t).filter((g) => g.span.kind === 'db' && g.count >= 5 && inside(g.span)).sort((a, b) => b.count - a.count)
+    const total = t.spans.filter((x) => x.kind === 'db').length
+    if (rep.length && (!best || total > best.total)) best = { state: 'verified', trace: t, total, repeats: rep.map((g) => ({ sql: g.span.name, count: g.count, line: g.span.caller?.line, file: g.span.caller?.file })) }
   }
   return best ?? { state: 'not repeated', seen: seen.length }
+}
+
+/** The configured database, cache or outside service an operation went to, if the code names it. */
+export function infraOf(p: Project, x: RtSpan): Component | undefined {
+  const infra = p.components.filter((c) => !c.file)
+  if (x.kind === 'http') return infra.find((c) => c.kind === 'external' && c.label === x.system)
+  const same = infra.filter((c) => c.kind === (x.kind === 'db' ? 'database' : 'cache'))
+  return same.find((c) => c.label.toLowerCase() === x.system.toLowerCase()) ?? (same.length === 1 ? same[0] : undefined)
 }
 
 /** Infrastructure that a recording proves was in use, by component id. */
@@ -115,12 +127,7 @@ export function observed(p: Project, d: RuntimeData | null) {
   const out = new Map<string, { count: number; errors: number; ms: number }>()
   const links = new Map<string, number>()
   if (!d) return { nodes: out, links }
-  const infra = p.components.filter((c) => !c.file)
-  const find = (x: RtSpan): Component | undefined => {
-    if (x.kind === 'http') return infra.find((c) => c.kind === 'external' && c.label === x.system)
-    const same = infra.filter((c) => c.kind === (x.kind === 'db' ? 'database' : 'cache'))
-    return same.find((c) => c.label.toLowerCase() === x.system.toLowerCase())
-  }
+  const find = (x: RtSpan) => infraOf(p, x)
   const bump = (id: string, ms: number, bad: boolean) => { const o = out.get(id) ?? { count: 0, errors: 0, ms: 0 }; o.count++; o.ms += ms; if (bad) o.errors++; out.set(id, o) }
   for (const t of d.traces) {
     const r = routeOf(p, t)

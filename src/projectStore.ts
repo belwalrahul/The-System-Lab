@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import type { Imported, Progress } from './analyze/files'
+import { fromGithub, fromHandle, type Imported, type Progress } from './analyze/files'
+import { forget, keep, kept } from './keep'
 import { Agent, readRecording, type Capture, type RuntimeData } from './analyze/runtime'
 import { readSnapshot, takeSnapshot, type ProjectSnapshot } from './analyze/snapshot'
 import type { Loc, Project } from './analyze/types'
@@ -9,7 +10,7 @@ const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.st
 
 export type Mark = 'acknowledged' | 'investigating'
 
-/** Everything about the opened project. Source code stays in this object, in memory. */
+/** Everything about the opened project. Source code stays in this browser: in memory, and in its storage until the project is closed. */
 class ProjectStore {
   pending: Imported | null = null
   project: Project | null = null
@@ -28,6 +29,10 @@ class ProjectStore {
   trace: string | null = null
   marks: Record<string, Mark> = {}
   snapshots: ProjectSnapshot[] = []
+  /** True while the project from before a reload is being opened again. */
+  restoring = false
+  private src: Imported | null = null
+  private saveAt = 0
   private ctl: AbortController | null = null
   private timer = 0
   private v = 0
@@ -61,10 +66,43 @@ class ProjectStore {
     const same = this.project?.name === p.name
     if (!same) { this.disconnect(); this.runtime = null; this.mode = null; this.comp = this.loc = this.finding = this.route = this.trace = null }
     this.project = p
+    this.src = src
     this.pending = null
     this.marks = read(`system-lab.marks.${p.name}`, {})
     this.snapshots = read<ProjectSnapshot[]>(`system-lab.snapshots.${p.name}`, [])
     this.set()
+    this.save()
+  }
+  /** Keeps the project for the next page load. Live data is written at most every few seconds. */
+  private save(soon = false) {
+    clearTimeout(this.saveAt)
+    const go = () => {
+      const src = this.src
+      if (!src || !this.project) return
+      const { reload: _, handle, ...rest } = src
+      void keep({ src: rest, handle, runtime: this.runtime, mode: this.mode, base: this.agent?.base ?? null })
+    }
+    if (soon) this.saveAt = window.setTimeout(go, 3000)
+    else go()
+  }
+  /** Opens the project from before the reload, and reconnects if it was live. */
+  async restore() {
+    if (this.project || this.busy) return
+    const k = await kept()
+    if (!k || this.project) return
+    this.restoring = true
+    this.set()
+    try {
+      const h = k.handle as (Parameters<typeof fromHandle>[0] & { queryPermission?(o: object): Promise<string>; requestPermission?(o: object): Promise<string> }) | undefined
+      const reload = h ? async () => { if ((await h.queryPermission?.({ mode: 'read' })) !== 'granted') await h.requestPermission?.({ mode: 'read' }); return fromHandle(h, () => {}, new AbortController().signal) }
+        : k.src.origin === 'github' && k.src.url ? () => fromGithub(k.src.url!, () => {}, new AbortController().signal) : undefined
+      await this.analyse({ ...k.src, handle: h, reload })
+      if (!this.project) return
+      this.runtime = k.runtime
+      this.mode = k.mode === 'live' ? 'recorded' : k.mode
+      this.set()
+      if (k.mode === 'live' && k.base) await this.connect(k.base).catch(() => this.set({ error: `Your project at ${k.base} is not answering, so it was not reconnected. What was recorded is kept.` }))
+    } finally { this.restoring = false; this.set() }
   }
   async refresh() {
     const r = this.project?.source.reload
@@ -79,8 +117,9 @@ class ProjectStore {
     this.runtime = readRecording(await sampleRecording())
     this.mode = 'recorded'
     this.set()
+    this.save()
   }
-  close() { this.disconnect(); this.project = this.pending = this.runtime = this.mode = null; this.set() }
+  close() { this.disconnect(); this.project = this.pending = this.runtime = this.mode = this.src = null; void forget(); this.set() }
 
   mark(id: string, m: Mark | null) {
     const x = { ...this.marks }
@@ -99,7 +138,7 @@ class ProjectStore {
   }
   addSnapshot(text: string) { this.snapshots = [...this.snapshots, readSnapshot(text)]; this.set() }
 
-  loadRecording(text: string) { const r = readRecording(text); this.disconnect(); this.runtime = r; this.mode = 'recorded'; this.trace = null; this.set() }
+  loadRecording(text: string) { const r = readRecording(text); this.disconnect(); this.runtime = r; this.mode = 'recorded'; this.trace = null; this.set(); this.save() }
   async connect(address: string) {
     const agent = new Agent(Agent.address(address))
     const info = await agent.info()
@@ -112,6 +151,7 @@ class ProjectStore {
     const fresh = (await agent.poll()).filter((t) => !t.experiment && !old?.traces.some((o) => o.id === t.id))
     this.runtime = { info, traces: [...(old?.traces ?? []), ...fresh].slice(-500), captures: old?.captures ?? [] }
     this.set()
+    this.save()
     let misses = 0
     const tick = async () => {
       if (this.agent !== agent) return
@@ -120,7 +160,7 @@ class ProjectStore {
         if (this.waiting) this.set({ error: '' })
         this.waiting = false
         misses = 0
-        if (t.length && this.runtime) { this.runtime = { ...this.runtime, traces: [...this.runtime.traces, ...t.filter((x) => !x.experiment && !this.runtime!.traces.some((o) => o.id === x.id))].slice(-500) }; this.set() }
+        if (t.length && this.runtime) { this.runtime = { ...this.runtime, traces: [...this.runtime.traces, ...t.filter((x) => !x.experiment && !this.runtime!.traces.some((o) => o.id === x.id))].slice(-500) }; this.set(); this.save(true) }
         this.timer = window.setTimeout(tick, 1000)
       } catch {
         if (this.agent !== agent) return
@@ -133,8 +173,8 @@ class ProjectStore {
     }
     this.timer = window.setTimeout(tick, 1000)
   }
-  disconnect() { clearTimeout(this.timer); this.agent = null; this.waiting = false; if (this.mode === 'live') this.mode = 'recorded'; this.set() }
-  addCapture(c: Capture) { if (this.runtime) { this.runtime = { ...this.runtime, captures: [...this.runtime.captures, c] }; this.set() } }
+  disconnect() { clearTimeout(this.timer); const was = this.mode === 'live'; this.agent = null; this.waiting = false; if (was) { this.mode = 'recorded'; this.save() } this.set() }
+  addCapture(c: Capture) { if (this.runtime) { this.runtime = { ...this.runtime, captures: [...this.runtime.captures, c] }; this.set(); this.save() } }
   recording() { return JSON.stringify({ format: 'system-lab-recording', version: 1, recordedAt: Date.now() / 1000, ...this.runtime }) }
 }
 export const store = new ProjectStore()

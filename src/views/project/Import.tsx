@@ -64,7 +64,7 @@ function Open() {
       </div>
       <div className="cols even">
         <Panel title="What it understands"><dl className="rows"><div><dt>In detail</dt><dd>Django, DRF, Flask, FastAPI</dd></div><div><dt>In part</dt><dd>Celery, SQLAlchemy, SQLModel, Compose</dd></div><div><dt>Not yet</dt><dd>GraphQL, Channels, other languages</dd></div></dl></Panel>
-        <Panel title="What happens to your code"><p>It is read inside this browser tab and kept in memory until you close it. It is never uploaded, run or changed.</p><p className="quiet">Files such as .env and private keys are skipped. Values that look like passwords or tokens are hidden before anything else sees them.</p></Panel>
+        <Panel title="What happens to your code"><p>It is read inside this browser and kept in its storage until you press Close project, so a reload does not lose it. It is never uploaded, run or changed.</p><p className="quiet">Files such as .env and private keys are skipped. Values that look like passwords or tokens are hidden before anything else sees them.</p></Panel>
       </div>
     </>
   )

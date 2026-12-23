@@ -48,5 +48,6 @@ export function evidenceLabel(f: Finding, v: Verdict | null): { text: string; cl
   return f.evidence === 'static' ? { text: 'Seen in code', cls: 'confirmed' } : { text: 'Suspected', cls: 'inferred' }
 }
 export function Need({ what }: { what: string }) {
+  if (store.restoring || store.busy) return <section className="panel empty"><h2>Opening your project again</h2><p className="quiet">It was kept in this browser from before the page reloaded.</p></section>
   return <section className="panel empty"><h2>Open a project first</h2><p className="quiet">{what}</p><div className="btns"><button type="button" className="primary" onClick={() => go('project')}>Open a project</button><button type="button" className="ghost" onClick={() => void store.sample()}>Use the sample shop</button></div></section>
 }

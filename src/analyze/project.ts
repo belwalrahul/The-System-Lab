@@ -163,12 +163,25 @@ function dependencies(p: Project) {
   }
   const everything = p.source.files.filter((f) => /settings|Dockerfile|Procfile|compose|celery\.py$|config/.test(f.path)).map((f) => f.text).join('\n')
   const claimed = new Set<string>()
+  // Tools that are run as commands are never imported. Count them when the project shows it uses them.
+  const all = p.source.files
+  const tests = all.some((f) => /(^|\/)(test_[^/]*|[^/]*_test|conftest)\.py$|(^|\/)tests?\//.test(f.path))
+  const toolConf = all.filter((f) => /(^|\/)(pyproject\.toml|setup\.cfg|tox\.ini|pytest\.ini|\.pre-commit-config\.ya?ml|\.flake8|mypy\.ini|\.coveragerc|Makefile|noxfile\.py)$|\.github\/workflows\//.test(f.path)).map((f) => f.text).join('\n')
+  const ran = (key: string): string | undefined => {
+    if (/^pytest(-|$)/.test(key) || key === 'nose2') return tests ? 'Runs the tests. The project has test files.' : undefined
+    if (['coverage', 'tox', 'nox', 'black', 'ruff', 'flake8', 'mypy', 'isort', 'pylint', 'pre-commit', 'bandit'].includes(key)) {
+      if (new RegExp(`\\b${key}\\b`, 'i').test(toolConf)) return 'A command-line tool, configured in the project.'
+      if (key === 'coverage' && tests) return 'Measures test coverage. The project has test files.'
+    }
+    return undefined
+  }
   for (const [key, d] of declared) {
     const hits = [...used].filter(([m]) => { const dist = norm(DIST[m] ?? m); return dist === key || norm(m) === key || (key.startsWith('google-') && m === 'google') || (key.startsWith('psycopg') && m.startsWith('psycopg')) || key === `${dist}-binary` })
     hits.forEach(([m]) => claimed.add(m))
     const usedBy = [...new Set(hits.flatMap(([, s]) => [...s]))]
     const named = !usedBy.length && (new RegExp(`\\b${key.replace(/^django-|-/g, (x) => (x === '-' ? '[-_]' : ''))}\\b`, 'i').test(everything) || (key.startsWith('psycopg') && /postgres/i.test(everything)) || (key === 'mysqlclient' && /mysql/i.test(everything)))
-    p.deps.push({ name: d.name, spec: d.spec, loc: d.loc, usedBy, status: usedBy.length || named ? 'used' : 'not seen', note: usedBy.length ? undefined : named ? 'Named in configuration, not imported' : 'Never imported. It may still be used by a plugin, a command or another package.' })
+    const tool = usedBy.length || named ? undefined : ran(key)
+    p.deps.push({ name: d.name, spec: d.spec, loc: d.loc, usedBy, status: usedBy.length || named || tool ? 'used' : 'not seen', note: usedBy.length ? undefined : named ? 'Named in configuration, not imported' : tool ?? 'Never imported. It may still be used by a plugin, a command or another package.' })
   }
   const any = declared.size > 0
   for (const [m, by] of used) if (!claimed.has(m)) {

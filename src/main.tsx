@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { lab, useLab } from './lab'
 import { isProject, useView, VIEWS } from './nav'
-import { useProject } from './projectStore'
+import { store, useProject } from './projectStore'
 import './style.css'
 import { Icon } from './ui/icons'
 import { Seg } from './ui/parts'
@@ -15,6 +15,9 @@ const part = <K extends keyof typeof import('./views/project')>(k: K) => lazy(()
 const PAGES = { topology: LiveTopology, requests: RequestExplorer, chaos: ChaosLab, traffic: TrafficArena, build: Architecture, replay: IncidentReplay, reports: Reports, challenges: Challenges,
   project: part('ProjectHome'), map: part('ArchitectureMap'), code: part('CodeExplorer'), api: part('ApiMap'), deps: part('Dependencies'), findings: part('Findings'), runtime: part('Runtime'), trials: part('Trials'), share: part('Share'),
 }
+
+// The project open before a reload comes back by itself.
+void store.restore()
 
 function App() {
   const l = useLab()

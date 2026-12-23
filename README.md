@@ -7,23 +7,25 @@ A developer tool with two halves that share one idea: make backend systems somet
 
 ![Findings, verified by a recorded request](docs/findings.png)
 
-It all runs in the browser. There is no backend, and code you open never leaves the tab.
+It all runs in the browser. There is no backend, and code you open never leaves your computer. The open project is kept in the browser's storage, so a reload does not lose it, until you press **Close project**.
 
 ## Your project
 
 | View | What it is for |
 |---|---|
 | Project | Open a folder, a `.zip` or a public GitHub repository, and check the scope first |
-| Architecture map | Routes, views, services, models, queues and outside services, with the code behind every line |
+| Architecture map | Routes, views, services, models, queues and outside services, with the code behind every line. With runtime data, real queries and calls move along the lines as dots |
 | Code explorer | Read the source with callers, callees, findings and measured costs beside it |
 | API map | Every endpoint, who may call it, and the code it can reach |
 | Dependencies | Module coupling, circular imports, unused and undeclared packages |
-| Findings | N+1 queries, blocking calls in async code, missing timeouts, tasks queued inside transactions and more |
+| Findings | N+1 queries (including foreign keys read in a loop), settings sent back to the caller, blocking calls in async code, missing timeouts, tasks queued inside transactions, exact and near copies of code, and more |
 | Runtime | Real requests from your local project, matched to routes and lines |
 | Experiments | Measure an endpoint before and after a change |
 | Report | Export the analysis, save snapshots and compare them |
 
-The lab always says how it knows something. **Seen in code** is a fact about the source. **Configured** means the settings ask for it, not that it runs. **Suspected** means the code allows a problem. Only a recorded request makes a finding **verified**.
+![Recorded queries moving across the architecture map](docs/traffic.png)
+
+The lab always says how it knows something. **Seen in code** is a fact about the source. **Configured** means the settings ask for it, not that it runs. **Suspected** means the code allows a problem. Only a recorded request makes a finding **verified**: for a query inside a loop, the lab needs to see the same query repeated from those lines, and it shows which lines sent them.
 
 ![Experiment on the sample project](docs/experiment.png)
 
@@ -92,6 +94,7 @@ src/analyze/  the project analyzer. Also free of React
   routes.ts     Django, DRF, Flask and FastAPI endpoints
   findings.ts   the rules
   runtime.ts    agent client, trace grouping and verification
+src/keep.ts   keeps the open project in the browser's storage across reloads
 agent/        the Django middleware that records requests
 examples/     the sample shop and the script that recorded it
 src/lab.ts    the live simulated system
@@ -111,10 +114,10 @@ Design decisions worth knowing:
 
 ## Limits
 
-**The analyzer** reads code without running it. Imports built from strings, reflection, dependency injection containers and generated routes can be missed, and it lists what it could not resolve. Its rules can be wrong in both directions. The runtime agent supports Django only.
+**The analyzer** reads code without running it. Imports built from strings, reflection, dependency injection containers and generated routes can be missed, and it lists what it could not resolve. Its rules can be wrong in both directions. The runtime agent supports Django only; Flask and FastAPI projects get the static analysis.
 
 **The simulator's** service times are plausible round numbers, not measurements. They are listed in `src/engine/config.ts` and in the app under Architecture. The model leaves out network partitions between replicas, replication lag, garbage collection pauses and autoscaling. Use it to understand behaviour, not to size a production system.
 
 ## Deploy
 
-`.github/workflows/deploy.yml` tests every push and publishes `main` to GitHub Pages. To switch it on, open the repository's Settings, choose Pages, and set the source to GitHub Actions.
+`.github/workflows/deploy.yml` tests every push and publishes the built site from `main` to the `gh-pages` branch, so publishing uses no Actions storage. To switch it on, open the repository's Settings, choose Pages, set the source to **Deploy from a branch**, and pick `gh-pages` and `/ (root)`.

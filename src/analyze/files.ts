@@ -9,6 +9,8 @@ export interface Imported {
   skipped: Skipped[]
   /** Set when the same source can be read again without asking. */
   reload?: () => Promise<Imported>
+  /** The folder it came from, when the browser gave one. */
+  handle?: unknown
   url?: string
 }
 export interface Progress { stage: string; done: number; total: number }
@@ -108,7 +110,7 @@ export async function fromHandle(dir: DirHandle, on: OnProgress, signal: AbortSi
     }
   }
   await walk(dir, '')
-  return { ...done(c, dir.name, 'folder'), name: dir.name, reload: () => fromHandle(dir, () => {}, new AbortController().signal) }
+  return { ...done(c, dir.name, 'folder'), name: dir.name, handle: dir, reload: () => fromHandle(dir, () => {}, new AbortController().signal) }
 }
 
 export async function fromZip(file: Blob, name: string, on: OnProgress, signal: AbortSignal, origin: Imported['origin'] = 'archive'): Promise<Imported> {

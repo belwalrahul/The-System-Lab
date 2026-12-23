@@ -138,8 +138,25 @@ export function findProblems(p: Project) {
   }
 
   const shapes = new Map<string, { f: PyFile; fn: Fn }[]>()
+  const near: { f: PyFile; fn: Fn; lines: string[] }[] = []
+  const text = new Map(p.source.files.map((x) => [x.path, x.text.split('\n')]))
   for (const f of live) for (const fn of fns(f)) {
     const at = (line: number, note: string) => ({ file: f.path, line, note })
+    // Settings sent back to the caller. The whole settings object holds SECRET_KEY, database passwords and API keys.
+    const conf = f.imports.some((i) => i.as === 'settings' && (i.module === 'django.conf' || /(^|\.)(settings|config)$/.test(i.module) || i.name === 'settings'))
+    const body = (text.get(f.path) ?? []).slice(fn.line - 1, fn.end)
+    const dump = conf ? body.findIndex((l) => /\bsettings\.__dict__|\bvars\(\s*settings\s*\)|\bdir\(\s*settings\s*\)|\bsettings\._wrapped\b/.test(l.replace(/#.*$/, ''))) : -1
+    if (dump >= 0) {
+      const rs = p.routes.filter((r) => r.loc.file === f.path && r.loc.line === fn.line)
+      const open = rs.some((r) => r.auth.source === 'none' || /Open to everyone|AllowAny/.test(r.auth.text))
+      add({
+        id: id('settings', f.path, fn.qual), rule: 'Settings exposed', title: `${fn.qual}() can send every setting to the caller`,
+        why: `It reads all of Django's settings at once, which include SECRET_KEY, database passwords and API keys${rs.length ? `, and ${rs.map((r) => (r.method === "ANY" ? r.path : `${r.method} ${r.path}`)).join(', ')} returns ${open ? 'it to anyone, without signing in' : 'it'}` : ''}. With SECRET_KEY an attacker can forge sessions and password reset links.`,
+        severity: 'high', confidence: rs.length ? 'high' : 'medium', evidence: 'static',
+        locs: [at(fn.line + dump, 'all settings read here'), ...(rs.length ? [at(fn.line, rs.map((r) => r.path).join(', '))] : [])],
+        next: 'Return only the few values the page needs, never the settings object. If this was ever reachable from outside, replace SECRET_KEY and the passwords it held.',
+      })
+    }
     // N+1, part two: loops. A foreign key costs a query as soon as it is read, a many relation when
     // it is fetched (row.items.all()), so the two need a different number of dots.
     const lazy = new Map<string, { rel: Relationship; at: { text: string; line: number }; loop: number; model: string }>()
@@ -192,8 +209,35 @@ export function findProblems(p: Project) {
     }
     if (fn.complexity > 15) add({ id: id('complex', f.path, fn.qual), rule: 'Complex function', title: `${fn.qual}() has ${fn.complexity} separate paths`, why: `That is hard to follow and takes about ${fn.complexity} test cases to cover. Linters commonly warn at ten.`, severity: fn.complexity > 20 ? 'medium' : 'low', confidence: 'high', evidence: 'static', locs: [at(fn.line, `${fn.end - fn.line + 1} lines`)], next: 'Look for a branch that can become its own function, or a chain of ifs that can become a lookup.' })
     if (fn.shape.length > 220 && fn.end - fn.line >= 6) shapes.set(fn.shape, [...(shapes.get(fn.shape) ?? []), { f, fn }])
+    // Near copies need enough lines that a high share of them matching means something.
+    const lines = body.slice(1).map((l) => l.replace(/#.*$/, '').trim()).filter(Boolean)
+    if (lines.length >= 7 && lines.join('').length > 150) near.push({ f, fn, lines })
   }
   for (const s of shapes.values()) if (s.length > 1) add({ id: id('copy', ...s.map((x) => `${x.f.path}:${x.fn.qual}`)), rule: 'Repeated code', title: `${s[0].fn.qual}() has ${s.length > 2 ? `${s.length - 1} identical copies` : 'an identical copy'}`, why: 'The bodies are the same line for line. A fix in one is easily forgotten in the other.', severity: 'low', confidence: 'high', evidence: 'static', locs: s.map((x) => ({ file: x.f.path, line: x.fn.line, note: x.fn.qual })), next: 'Keep one and import it from the other places.' })
+
+  // Near copies: bodies that mostly match line for line, compared only with others of similar length.
+  near.sort((a, b) => a.lines.length - b.lines.length)
+  const exact = new Set([...shapes.values()].filter((s) => s.length > 1).flatMap((s) => s.map((x) => x.fn)))
+  let budget = 40_000
+  const pairs: { a: (typeof near)[0]; b: (typeof near)[0]; r: number }[] = []
+  for (let i = 0; i < near.length && budget > 0; i++) for (let j = i + 1; j < near.length && budget > 0; j++) {
+    const a = near[i], b = near[j]
+    if (b.lines.length > a.lines.length * 1.4) break
+    if (a.fn.shape === b.fn.shape || (exact.has(a.fn) && exact.has(b.fn))) continue
+    budget--
+    const r = likeness(a.lines, b.lines)
+    if (r >= 0.8) pairs.push({ a, b, r })
+  }
+  for (const { a, b, r } of pairs.sort((x, y) => y.r - x.r).slice(0, 12)) {
+    const same = a.f.path === b.f.path
+    add({
+      id: id('near', `${a.f.path}:${a.fn.qual}`, `${b.f.path}:${b.fn.qual}`), rule: 'Repeated code', title: a.fn.qual === b.fn.qual && !same ? `${a.fn.qual}() in ${a.f.path} and ${b.f.path} is ${Math.round(r * 100)}% the same` : `${a.fn.qual}() and ${b.fn.qual}() are ${Math.round(r * 100)}% the same`,
+      why: `The two bodies match line for line except for a few changes${same ? '' : `, in ${a.f.path} and ${b.f.path}`}. A fix made in one is easily missed in the other.`,
+      severity: 'low', confidence: 'medium', evidence: 'static',
+      locs: [{ file: a.f.path, line: a.fn.line, note: a.fn.qual }, { file: b.f.path, line: b.fn.line, note: b.fn.qual }],
+      next: 'Move the shared part into one function, with the differences as parameters.',
+    })
+  }
 
   // Settings. Files meant for local use or tests are allowed to be relaxed.
   for (const f of live) for (const a of f.assigns) {
@@ -214,4 +258,15 @@ export function findProblems(p: Project) {
     if (!paged && lists.length) add({ id: 'pagination', rule: 'No pagination', title: `${lists.length} list endpoint${lists.length > 1 ? 's have' : ' has'} no pagination class`, why: 'The response may grow with the table. A limit inside the query also works, so check each one.', severity: 'low', confidence: 'medium', evidence: 'potential', locs: lists.slice(0, 8).map((r) => ({ ...r.loc, note: `${r.method} ${r.path}` })), next: 'Set DEFAULT_PAGINATION_CLASS and PAGE_SIZE for the project.' })
   }
   p.findings = out.sort((a, b) => SEV[a.severity] - SEV[b.severity] || a.rule.localeCompare(b.rule))
+}
+
+/** How alike two bodies are, by their longest common run of lines: 1 means identical. */
+function likeness(a: string[], b: string[]): number {
+  let prev = new Array<number>(b.length + 1).fill(0)
+  for (const x of a) {
+    const row = new Array<number>(b.length + 1).fill(0)
+    for (let j = 0; j < b.length; j++) row[j + 1] = x === b[j] ? prev[j] + 1 : Math.max(prev[j + 1], row[j])
+    prev = row
+  }
+  return (2 * prev[b.length]) / (a.length + b.length)
 }

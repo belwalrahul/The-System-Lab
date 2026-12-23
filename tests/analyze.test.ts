@@ -86,6 +86,27 @@ describe('sample shop', async () => {
     expect(v.state === 'verified' && v.repeats).toEqual([{ sql: span(6).name, count: 12, line: 6, file: 'core/views.py' }])
   })
 
+  it('flags a view that sends all settings back, near copies, and test tools as used', async () => {
+    const body = (n: string) => `def ${n}(board, player):\n    rows = []\n    for r in range(6):\n        for c in range(7):\n            if board[r][c] == player:\n                rows.append((r, c))\n    total = len(rows)\n    best = max(rows) if rows else None\n    print('score', total, best)\n    return total, best\n`
+    const q = await analyze(src({
+      'app/__init__.py': '',
+      'proj/__init__.py': '',
+      'proj/settings.py': 'ROOT_URLCONF = "app.urls"\nINSTALLED_APPS = ["app"]\n',
+      'app/urls.py': 'from django.urls import path\nfrom . import views\nurlpatterns = [path("info/", views.info)]\n',
+      'app/views.py': 'from django.conf import settings\nfrom django.http import HttpResponse\n\ndef info(request):\n    dump = settings.__dict__\n    return HttpResponse(str(dump))\n\ndef fine(request):\n    return HttpResponse(settings.DEBUG)\n',
+      'game/a.py': body('score'),
+      'game/b.py': body('score_board').replace("print('score', total, best)", "print('points', total)"),
+      'tests/test_game.py': 'def test_x():\n    assert 1\n',
+      'requirements.txt': 'django\npytest\nblack\n',
+    }))
+    const s = q.findings.find((f) => f.rule === 'Settings exposed')!
+    expect(s.title).toBe('info() can send every setting to the caller')
+    expect(s.why).toContain('/info/ returns it to anyone, without signing in')
+    expect(q.findings.filter((f) => f.rule === 'Settings exposed')).toHaveLength(1)
+    expect(q.findings.find((f) => f.rule === 'Repeated code')?.title).toMatch(/^score\(\) and score_board\(\) are 89% the same$/)
+    expect(Object.fromEntries(q.deps.map((d) => [d.name, d.status]))).toEqual({ django: 'used', pytest: 'used', black: 'not seen' })
+  })
+
   it('needs a recorded request to call a suspicion verified', () => {
     const f = p.findings.find((x) => x.title.endsWith('GET /api/orders/'))!
     expect(verdict(f, null)).toEqual({ state: 'untested' })

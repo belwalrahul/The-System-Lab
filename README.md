@@ -117,3 +117,7 @@ Design decisions worth knowing:
 **The analyzer** reads code without running it. Imports built from strings, reflection, dependency injection containers and generated routes can be missed, and it lists what it could not resolve. Its rules can be wrong in both directions. The runtime agent supports Django only; Flask and FastAPI projects get the static analysis.
 
 **The simulator's** service times are plausible round numbers, not measurements. They are listed in `src/engine/config.ts` and in the app under Architecture. The model leaves out network partitions between replicas, replication lag, garbage collection pauses and autoscaling. Use it to understand behaviour, not to size a production system.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

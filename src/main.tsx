@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { lab, useLab } from './lab'
 import { isProject, useView, VIEWS } from './nav'
 import { store, useProject } from './projectStore'
+import { currentTheme, setTheme, type Theme } from './theme'
 import './style.css'
 import { Icon } from './ui/icons'
 import { Seg } from './ui/parts'
@@ -18,6 +19,11 @@ const PAGES = { topology: LiveTopology, requests: RequestExplorer, chaos: ChaosL
 
 // The project open before a reload comes back by itself.
 void store.restore()
+
+function ThemePick() {
+  const [t, set] = useState<Theme>(currentTheme)
+  return <div className="theme"><Seg label="Colour theme" value={t} options={[{ v: 'midnight' as Theme, l: 'Dark' }, { v: 'sage' as Theme, l: 'Light' }]} onChange={(v) => { setTheme(v); set(v) }} /></div>
+}
 
 function App() {
   const l = useLab()
@@ -56,6 +62,7 @@ function App() {
           <Seg label="Live speed" value={l.speed} options={[0.5, 1, 2, 5].map((v) => ({ v, l: `${v}×` }))} onChange={(s) => l.setSpeed(s)} />
           <p>Simulated in your browser. <a href="#build">See the assumptions</a></p>
         </div>}
+        <ThemePick />
       </div>
       <main key={view}><Suspense fallback={<p className="quiet">Loading the project tools…</p>}><Page /></Suspense></main>
     </div>

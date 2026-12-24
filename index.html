@@ -6,12 +6,13 @@
     <title>The System Lab</title>
     <meta name="claude:search" content="An interactive lab for backend systems. In the sandbox you watch requests cross a simulated distributed system, break parts, run load tests and replay incidents. In project mode you open a Django, Flask or FastAPI codebase and explore its architecture map, endpoints, dependencies and findings. Dark navy control-room look with cyan traffic paths. A chaos engineering playground and static analysis tool." />
     <meta name="description" content="See how backend systems work: a simulated one you can break, and your own Python project, mapped." />
+    <script>try { const t = localStorage.getItem('system-lab.theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'sage' : 'midnight'); document.documentElement.dataset.theme = t } catch {}</script>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700;800&family=Red+Hat+Mono:wght@400;500;600&family=Red+Hat+Text:wght@400;500;600&display=swap" />
   </head>
-  <body style="margin:0;background:#070d1c;color:#e8eefb">
+  <body style="margin:0;background:var(--bg, #070d1c);color:var(--ink, #e8eefb)">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
